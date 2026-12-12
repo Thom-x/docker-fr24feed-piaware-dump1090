@@ -1,0 +1,45 @@
+#!/command/with-contenv bash
+
+if [ "$SERVICE_ENABLE_ULSTERRADAR" != "false" ]; then
+    set -eo pipefail
+
+    ULSTERRADAR_DIR=/usr/local/share/ulsterradar
+    ULSTERRADAR_UUID_FILE="${ULSTERRADAR_DIR}/ulsterradar-uuid"
+    UUID_REGEX='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+
+    mkdir -p "${ULSTERRADAR_DIR}"
+
+    ULSTERRADAR_UUID="$(echo "${ULSTERRADAR_UUID}" | tr -d '[:space:]')"
+
+    if [ -n "${ULSTERRADAR_UUID}" ]; then
+        if ! [[ "${ULSTERRADAR_UUID}" =~ ${UUID_REGEX} ]]; then
+            for _ in {1..5}; do
+                echo "FATAL: ULSTERRADAR_UUID invalid! It must be a 36 character UUID, or empty to generate one." | mawk -W interactive '{printf "%c[35m[ulsterradar-conf]%c[31m %s\n", 27, 27, $0}'
+            done
+            kill 1
+            exit 1
+        fi
+        echo "${ULSTERRADAR_UUID}" >"${ULSTERRADAR_UUID_FILE}"
+    else
+        # no UUID given: reuse the one generated on an earlier start of this container, or generate one
+        ULSTERRADAR_UUID="$(head -n 1 "${ULSTERRADAR_UUID_FILE}" 2>/dev/null || true)"
+        if [[ "${ULSTERRADAR_UUID}" =~ ${UUID_REGEX} ]]; then
+            UUID_SOURCE="reusing UUID from ${ULSTERRADAR_UUID_FILE}"
+        else
+            ULSTERRADAR_UUID="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || python3 -c 'import uuid; print(uuid.uuid4())')"
+            echo "${ULSTERRADAR_UUID}" >"${ULSTERRADAR_UUID_FILE}"
+            UUID_SOURCE="generated a new UUID"
+        fi
+        {
+            echo "WARNING: ULSTERRADAR_UUID not set, ${UUID_SOURCE}: ${ULSTERRADAR_UUID}"
+            echo "Pass it as environment var ULSTERRADAR_UUID=${ULSTERRADAR_UUID} to keep this station when the container is re-created!"
+        } | mawk -W interactive '{printf "%c[35m[ulsterradar-conf]%c[0m %s\n", 27, 27, $0}'
+    fi
+
+    echo "Check this station and link it to your Ulster Radar account with its UUID: https://ulsterradar.com/receivers" | mawk -W interactive '{printf "%c[35m[ulsterradar-conf]%c[0m %s\n", 27, 27, $0}'
+
+    mkdir -p /run/ulsterradar-feed
+
+    # delay other ulsterradar services a little bit to produce less error messages on startup
+    sleep 1.5
+fi
