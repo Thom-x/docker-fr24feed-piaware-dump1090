@@ -101,6 +101,7 @@ To disable starting a service you can add an environement variable :
 | `SERVICE_ENABLE_ADSBHUB`            | `false` | Disable adsbhub feeder     | `false`       |
 | `SERVICE_ENABLE_PLANETRACK`         | `false` | Disable PlaneTrack feeder  | `false`       |
 | `SERVICE_ENABLE_THEAIRTRAFFIC`      | `false` | Disable TheAirTraffic feed | `false`       |
+| `SERVICE_ENABLE_ULSTERRADAR`        | `false` | Disable Ulster Radar feed  | `false`       |
 | `SERVICE_ENABLE_BIAST`              | `false` | Disable biast-t option     | `false`       |
 
 
@@ -264,6 +265,31 @@ Add the environment variable `THEAIRTRAFFIC_STATION_NAME`, it will be used for t
 You can check that your feeder is connected here: <https://theairtraffic.com/myip>
 
 Ex : `-e 'SERVICE_ENABLE_THEAIRTRAFFIC=true' -e 'THEAIRTRAFFIC_UUID=8398f51e-a61d-11ec-b909-0242ac120002' -e 'THEAIRTRAFFIC_STATION_NAME=MyStation'`
+
+## Ulster Radar
+
+Ulster Radar is an independent flight and ship tracking network with a free live map and optional paid memberships. No account is needed to start feeding: the feed sends Beast data to `feed.ulsterradar.com:30004` and MLAT to `mlat.ulsterradar.com:31092`.
+
+Add the environment variable `SERVICE_ENABLE_ULSTERRADAR` and set it to `true`.
+
+Optionally add the environment variable `ULSTERRADAR_UUID` with a UUID generated with `cat /proc/sys/kernel/random/uuid` or `uuidgen` if you don't have `/proc`.
+If `ULSTERRADAR_UUID` is empty, a UUID is generated on the first start and printed in the log. Set `ULSTERRADAR_UUID` to that value to keep the same station when the container is re-created (or mount a volume at `/usr/local/share/ulsterradar`).
+In case of multiple receivers, please use a different UUID for each receiver.
+
+| Environment Variable          | Description               | Default value |
+| ----------------------------- | ------------------------- | ------------- |
+| `ULSTERRADAR_UUID`            | Uuid (generated if empty) | empty         |
+| `ULSTERRADAR_STATION_NAME`    | Station name              | `ADSBFI_STATION_NAME`, else `ADSBEXCHANGE_STATION_NAME`, else `ulsterradar-` + start of the UUID |
+| `ULSTERRADAR_MLAT`            | Enable/disable MLAT       | `true`        |
+
+Configure the MLAT coordinates so that Ulster Radar MLAT can work. (see its own section below)
+Ulster Radar MLAT uses the same `MLAT_EXACT_LAT`, `MLAT_EXACT_LON` and `MLAT_ALTITUDE_MSL_METERS` as the other MLAT feeds. If they are not set, Ulster Radar MLAT stays off with a warning and the Beast feed keeps running. To turn it off on purpose, set `ULSTERRADAR_MLAT` to `false` (you won't get MLAT results and won't contribute to MLAT).
+
+`ULSTERRADAR_STATION_NAME` is used for the MLAT sync status. If it is empty, the adsb.fi or ADS-B Exchange station name is used, else `ulsterradar-` followed by the first 8 characters of the UUID.
+
+Check that the station is feeding at <https://ulsterradar.com/receivers>. Link it to a free Ulster Radar account with its UUID to get Ulster Radar All Access free while it feeds. Exact receiver positions are never shown publicly.
+
+Ex : `-e 'SERVICE_ENABLE_ULSTERRADAR=true' -e 'ULSTERRADAR_UUID=8398f51e-a61d-11ec-b909-0242ac120002' -e 'ULSTERRADAR_STATION_NAME=MyStation'`
 
 ## Exact coordinates for MLAT
 
