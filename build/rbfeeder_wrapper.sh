@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 
-# This wrapper file will determine how to run rbfeeder, either natively or via qemu-arm-static.
-# All command line arguments passed to this script will be passed directly to rbfeeder_armhf.
+# amd64 runs armhf through QEMU; armhf and arm64 run their native binary.
+# All command line arguments passed to this script are passed directly to rbfeeder.
 
-# attempt to run natively
-if /usr/bin/rbfeeder_armhf --no-start --version >/dev/null 2>&1; then
-    export LD_PRELOAD=/usr/lib/arm-linux-gnueabihf/librbfeeder_fixcputemp.so
-    /usr/bin/rbfeeder_armhf "$@"
-elif qemu-arm-static /usr/bin/rbfeeder_armhf --no-start --version >/dev/null 2>&1; then
-    qemu-arm-static -E LD_PRELOAD=/usr/lib/arm-linux-gnueabihf/librbfeeder_fixcputemp.so /usr/bin/rbfeeder_armhf "$@"
+if [ "$(dpkg --print-architecture)" = "arm64" ]; then
+    rbfeeder_bin=/usr/bin/rbfeeder_arm64
+else
+    rbfeeder_bin=/usr/bin/rbfeeder_armhf
+fi
+rbfeeder_preload=/usr/lib/rbfeeder/librbfeeder_fixcputemp.so
+
+if "$rbfeeder_bin" --no-start --version >/dev/null 2>&1; then
+    LD_PRELOAD="$rbfeeder_preload" "$rbfeeder_bin" "$@"
+elif qemu-arm-static "$rbfeeder_bin" --no-start --version >/dev/null 2>&1; then
+    qemu-arm-static -E LD_PRELOAD="$rbfeeder_preload" "$rbfeeder_bin" "$@"
 else
     for i in {1..5}; do
         echo "FATAL: Could not run rbfeeder natively or via qemu!" | mawk -W interactive '{printf "%c[34m[radarbox-feeder]%c[0m %s\n", 27, 27, $0}'
