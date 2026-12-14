@@ -250,6 +250,7 @@ ENV RTL_SDR_VERSION=v2.0.3
 
 ENV FR24FEED_AMD64_VERSION=1.0.57-1
 ENV FR24FEED_ARMHF_VERSION=1.0.57-1
+ENV FR24FEED_ARM64_VERSION=1.0.57-1
 
 ENV PLANEFINDER_AMD64_VERSION=5.0.162
 ENV PLANEFINDER_ARM64_VERSION=5.1.440
@@ -371,6 +372,10 @@ RUN arch=$(dpkg --print-architecture) && \
     cmake ../ -DINSTALL_UDEV_RULES=ON -DDETACH_KERNEL_DRIVER=ON && \
     make && \
     make install && \
+    # make the freshly built librtlsdr win over the distro one on every arch
+    # (multiarch dirs sort before /usr/local/lib on arm, needed for RTL-SDR Blog V4)
+    echo /usr/local/lib > /etc/ld.so.conf.d/00-rtlsdr-local.conf && \
+    apt-get purge -y librtlsdr0 librtlsdr-dev && \
     ldconfig && \
     rm -rf /tmp/rtl-sdr && \
     # Install dependencies
@@ -389,6 +394,7 @@ RUN arch=$(dpkg --print-architecture) && \
     rm /usr/lib/fr24/public_html/config.js && \
     rm /usr/lib/fr24/public_html/layers.js && \
     /usr/lib/fr24/dump1090 --version && \
+    { ldd /usr/lib/fr24/dump1090 | grep -q '/usr/local/lib/librtlsdr.so.0' || { ldd /usr/lib/fr24/dump1090; exit 1; }; } && \
     # PIAWARE
     cd / && \
     dpkg -i piaware.deb && \
