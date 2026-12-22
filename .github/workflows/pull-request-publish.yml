@@ -213,11 +213,11 @@ jobs:
     needs: pushmanifest
     runs-on: ubuntu-latest
     permissions:
-      issues: write
+      pull-requests: write
     steps:
       - name: Remove deploy label
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ env.PR_NUMBER }}
-        run: gh api --method DELETE "repos/${GH_REPO}/issues/${PR_NUMBER}/labels/deploy"
+        run: gh pr edit "${PR_NUMBER}" --repo "${GH_REPO}" --remove-label deploy
