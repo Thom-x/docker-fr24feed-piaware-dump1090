@@ -206,3 +206,18 @@ jobs:
           tags: ${{ steps.image-setup-ghcr.outputs.tags }}
           inputs: ${{ steps.image-setup-ghcr.outputs.inputs }}
           push: true
+
+  cleanup:
+    name: Remove deploy label
+    if: ${{ always() && github.event_name == 'pull_request' && github.event.label.name == 'deploy' }}
+    needs: pushmanifest
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Remove deploy label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ env.PR_NUMBER }}
+        run: gh api --method DELETE "repos/${GH_REPO}/issues/${PR_NUMBER}/labels/deploy"
