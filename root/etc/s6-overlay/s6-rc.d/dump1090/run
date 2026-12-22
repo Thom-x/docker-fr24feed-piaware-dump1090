@@ -17,12 +17,17 @@ if [ "$SERVICE_ENABLE_DUMP1090" != "false" ]; then
 	default_value "site_lat" "45.0"
 	default_value "site_lon" "9.0"
 	default_value2 "additional_args" ""
+	default_value2 "write_json" "/usr/lib/fr24/public_html/data"
+	dump1090_write_json_args=(--write-json "$DUMP1090_WRITE_JSON")
+	if [ "$DUMP1090_WRITE_JSON" == "false" ]; then
+		dump1090_write_json_args=()
+	fi
 	if [ "$RTL_TCP_OVER_NETCAT" == "true" ]; then
 		set -eo pipefail
-		/bin/nc ${RTL_TCP_REMOTE_HOST} ${RTL_TCP_REMOTE_PORT} | /usr/lib/fr24/dump1090 --net --write-json /usr/lib/fr24/public_html/data --raw --quiet --lat ${HTML_SITE_LAT} --lon ${HTML_SITE_LON} ${DUMP1090_ADDITIONAL_ARGS} --ifile -
+		/bin/nc ${RTL_TCP_REMOTE_HOST} ${RTL_TCP_REMOTE_PORT} | /usr/lib/fr24/dump1090 --net "${dump1090_write_json_args[@]}" --raw --quiet --lat ${HTML_SITE_LAT} --lon ${HTML_SITE_LON} ${DUMP1090_ADDITIONAL_ARGS} --ifile -
 	else
 		set -eo pipefail
-		/usr/lib/fr24/dump1090 --net --write-json /usr/lib/fr24/public_html/data --raw --quiet --lat ${HTML_SITE_LAT} --lon ${HTML_SITE_LON} ${DUMP1090_ADDITIONAL_ARGS} 2>&1 | mawk -W interactive '{printf "%c[31m[dump1090]%c[0m %s\n", 27, 27, $0}'
+		/usr/lib/fr24/dump1090 --net "${dump1090_write_json_args[@]}" --raw --quiet --lat ${HTML_SITE_LAT} --lon ${HTML_SITE_LON} ${DUMP1090_ADDITIONAL_ARGS} 2>&1 | mawk -W interactive '{printf "%c[31m[dump1090]%c[0m %s\n", 27, 27, $0}'
 		# awk -W interactive ...  (prefix log messages with color and "[dump1090]")
 	fi
 else

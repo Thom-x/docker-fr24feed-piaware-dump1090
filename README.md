@@ -27,9 +27,40 @@ Feed FlightRadar24 and FlightAware, allow you to see the positions of aircrafts 
 
 # Supported tags & platforms
 
-- `latest`, `X.Y.Z` contains all platforms (amd64, amr64, arm-v7) in one image
-- `latest-<platform>` split image for each platform (amd64, amr64, arm-v7)
-- `X.Y.Z-<platform>` split image for each platform (amd64, amr64, arm-v7)
+- `latest`, `X.Y.Z` contains all platforms (amd64, arm64, arm-v7, arm-v6) in one image
+- `latest-<platform>` split image for each platform (amd64, arm64, arm-v7, arm-v6)
+- `X.Y.Z-<platform>` split image for each platform (amd64, arm64, arm-v7, arm-v6)
+
+# Raspberry Pi Zero W v1 (ARMv6)
+
+The AMD64, ARM64 and ARMv7 images are the full image. The ARMv6 image for the Raspberry Pi Zero W v1 is a minimal variant included in the same multi-platform manifest: it uses the same s6-overlay service model, limited to dump1090, netcat forwarding and bias-t control, with no web UI, JSON writer, PiAware, FR24feed or other site feeders. Pulling `latest` or `X.Y.Z` on ARMv6 selects this variant automatically; `latest-arm-v6` and `X.Y.Z-arm-v6` remain available as split tags. The `DUMP1090 forwarding` and `RTL_TCP forwarding` settings below are supported.
+
+```sh
+docker run -d --name dump1090 \
+	--device=/dev/bus/usb:/dev/bus/usb \
+	-p 30002:30002 \
+	-p 30003:30003 \
+	-p 30004:30004 \
+	-p 30005:30005 \
+	-p 30104:30104 \
+	thomx/fr24feed-piaware:latest
+```
+
+| Port | dump1090 network service |
+| ---- | ------------------------ |
+| `30002` | RAW output (TCP) |
+| `30003` | BaseStation/SBS output (TCP) |
+| `30004` | Beast input (TCP) |
+| `30005` | Beast output (TCP) |
+| `30104` | Beast input (TCP) |
+
+Set `HTML_SITE_LAT` and `HTML_SITE_LON` to override the default receiver coordinates. Additional dump1090 arguments can be supplied with `DUMP1090_ADDITIONAL_ARGS`.
+
+To build this variant locally:
+
+```sh
+docker buildx build --platform linux/arm/v6 -f Dockerfile.armv6 -t fr24feed-piaware:arm-v6 .
+```
 
 # Getting started
 
@@ -496,6 +527,7 @@ Example :
 | `HTML_RECEIVER_STATS_PAGE_ADSBHUB`         | empty           | URL of your receiver's stats page on ADSBHub. Usually https://www.adsbhub.org/statistic.php                                                                 |
 | `HTML_FR24_FEEDER_STATUS_PAGE`             | empty           | URL of your local FR24 Feeder Status page. Usually http://<dockerhost>:8754/ (depends on the port you indicated when starting the container)                |
 | `DUMP1090_ADDITIONAL_ARGS`                 | empty           | Additial arguments for dump1090 e.g.: `--json-location-accuracy 2`                                                                                          |
+| `DUMP1090_WRITE_JSON`                      | `/usr/lib/fr24/public_html/data` | JSON output directory; set to `false` to disable JSON writing (used by the ARMv6 minimal image)                              |
 | `SYSTEM_HTTP_ULIMIT_N`                     | -1              | Enforce ulimit like docker <=22 to prevent OOM issues (-1 means not enforced), recommended value when crash 1048576                                         |
 
 Ex : `-e 'HTML_SITE_NAME=My site'`

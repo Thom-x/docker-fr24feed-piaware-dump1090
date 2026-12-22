@@ -59,6 +59,10 @@ jobs:
           - arch: linux/arm64
             archname: arm64
             os: ubuntu-22.04-arm
+          - arch: linux/arm/v6
+            archname: arm-v6
+            os: ubuntu-22.04-arm
+            dockerfile: ./Dockerfile.armv6
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -108,7 +112,7 @@ jobs:
         with:
           context: .
           provenance: false
-          file: ./Dockerfile
+          file: ${{ matrix.dockerfile || './Dockerfile' }}
           platforms: ${{ matrix.arch }}
           push: true
           tags: ${{ steps.tags.outputs.tags }}
@@ -149,6 +153,11 @@ jobs:
         with:
           name: ${{ needs.push.outputs.sha_short }}-arm-v7
           path: ${{ runner.temp }}
+      - name: Download artifact arm-v6
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.push.outputs.sha_short }}-arm-v6
+          path: ${{ runner.temp }}
       - name: Download artifact arm64
         uses: actions/download-artifact@v8
         with:
@@ -158,12 +167,13 @@ jobs:
         run: |
           docker load --input ${{ runner.temp }}/${{ needs.push.outputs.sha_short }}-amd64.tar
           docker load --input ${{ runner.temp }}/${{ needs.push.outputs.sha_short }}-arm-v7.tar
+          docker load --input ${{ runner.temp }}/${{ needs.push.outputs.sha_short }}-arm-v6.tar
           docker load --input ${{ runner.temp }}/${{ needs.push.outputs.sha_short }}-arm64.tar
       - name: Images setup docker.io
         id: image-setup-dockerhub
         run: |
           tags=$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}
-          inputs=$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm64,$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm-v7,$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-amd64
+          inputs="$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm64,$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm-v7,$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm-v6,$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-amd64"
           echo "tags=$tags" >> $GITHUB_OUTPUT
           echo "inputs=$inputs" >> $GITHUB_OUTPUT
       - name: Create and push manifest images docker.io
@@ -176,7 +186,7 @@ jobs:
         id: image-setup-ghcr
         run: |
           tags=ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}
-          inputs=ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm64,ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm-v7,ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-amd64
+          inputs="ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm64,ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm-v7,ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm-v6,ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-amd64"
           echo "tags=$tags" >> $GITHUB_OUTPUT
           echo "inputs=$inputs" >> $GITHUB_OUTPUT
       - name: Create and push manifest images ghcr.io

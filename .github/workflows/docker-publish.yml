@@ -32,6 +32,10 @@ jobs:
           - arch: linux/arm64
             archname: arm64
             os: ubuntu-22.04-arm
+          - arch: linux/arm/v6
+            archname: arm-v6
+            os: ubuntu-22.04-arm
+            dockerfile: ./Dockerfile.armv6
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -52,7 +56,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: ./Dockerfile
+          file: ${{ matrix.dockerfile || './Dockerfile' }}
           platforms: ${{ matrix.arch }}
           push: false
           cache-from: type=local,src=/tmp/.buildx-cache
@@ -76,6 +80,10 @@ jobs:
           - arch: linux/arm64
             archname: arm64
             os: ubuntu-22.04-arm
+          - arch: linux/arm/v6
+            archname: arm-v6
+            os: ubuntu-22.04-arm
+            dockerfile: ./Dockerfile.armv6
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -134,7 +142,7 @@ jobs:
         with:
           context: .
           provenance: false
-          file: ./Dockerfile
+          file: ${{ matrix.dockerfile || './Dockerfile' }}
           platforms: ${{ matrix.arch }}
           push: true
           tags: ${{ steps.tags.outputs.tags }}
@@ -178,11 +186,17 @@ jobs:
         with:
           name: ${{ github.sha }}-arm-v7
           path: ${{ runner.temp }}
+      - name: Download artifact arm-v6
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ github.sha }}-arm-v6
+          path: ${{ runner.temp }}
       - name: Load image
         run: |
           docker load --input ${{ runner.temp }}/${{ github.sha }}-amd64.tar
           docker load --input ${{ runner.temp }}/${{ github.sha }}-arm64.tar
           docker load --input ${{ runner.temp }}/${{ github.sha }}-arm-v7.tar
+          docker load --input ${{ runner.temp }}/${{ github.sha }}-arm-v6.tar
       - name: Images setup docker.io
         id: image-setup-dockerhub
         run: |
@@ -191,10 +205,10 @@ jobs:
           # Strip "v" prefix from tag name
           [[ "${{ github.ref }}" == "refs/tags/"* ]] && VERSION=$(echo $VERSION | sed -e 's/^v//')
           [ "$VERSION" == "master" ] && TAGS_TAGS=$DOCKERHUB_IMAGE_NAME:latest
-          [ "$VERSION" == "master" ] && TAGS_INPUTS=$DOCKERHUB_IMAGE_NAME:latest-amd64,$DOCKERHUB_IMAGE_NAME:latest-arm64,$DOCKERHUB_IMAGE_NAME:latest-arm-v7
+          [ "$VERSION" == "master" ] && TAGS_INPUTS="$DOCKERHUB_IMAGE_NAME:latest-amd64,$DOCKERHUB_IMAGE_NAME:latest-arm64,$DOCKERHUB_IMAGE_NAME:latest-arm-v7,$DOCKERHUB_IMAGE_NAME:latest-arm-v6"
           
           [ "$VERSION" != "master" ] && TAGS_TAGS=$DOCKERHUB_IMAGE_NAME:$VERSION,$DOCKERHUB_IMAGE_NAME:latest
-          [ "$VERSION" != "master" ] && TAGS_INPUTS=$DOCKERHUB_IMAGE_NAME:$VERSION-amd64,$DOCKERHUB_IMAGE_NAME:$VERSION-arm64,$DOCKERHUB_IMAGE_NAME:$VERSION-arm-v7
+          [ "$VERSION" != "master" ] && TAGS_INPUTS="$DOCKERHUB_IMAGE_NAME:$VERSION-amd64,$DOCKERHUB_IMAGE_NAME:$VERSION-arm64,$DOCKERHUB_IMAGE_NAME:$VERSION-arm-v7,$DOCKERHUB_IMAGE_NAME:$VERSION-arm-v6"
           echo TAGS_TAGS=$TAGS_TAGS
           echo TAGS_INPUTS=$TAGS_INPUTS
           echo "tags=$TAGS_TAGS" >> $GITHUB_OUTPUT
@@ -213,10 +227,10 @@ jobs:
           # Strip "v" prefix from tag name
           [[ "${{ github.ref }}" == "refs/tags/"* ]] && VERSION=$(echo $VERSION | sed -e 's/^v//')
           [ "$VERSION" == "master" ] && TAGS_TAGS=ghcr.io/$GHCR_IMAGE_NAME:latest
-          [ "$VERSION" == "master" ] && TAGS_INPUTS=ghcr.io/$GHCR_IMAGE_NAME:latest-amd64,ghcr.io/$GHCR_IMAGE_NAME:latest-arm64,ghcr.io/$GHCR_IMAGE_NAME:latest-arm-v7
+          [ "$VERSION" == "master" ] && TAGS_INPUTS="ghcr.io/$GHCR_IMAGE_NAME:latest-amd64,ghcr.io/$GHCR_IMAGE_NAME:latest-arm64,ghcr.io/$GHCR_IMAGE_NAME:latest-arm-v7,ghcr.io/$GHCR_IMAGE_NAME:latest-arm-v6"
           
           [ "$VERSION" != "master" ] && TAGS_TAGS=ghcr.io/$GHCR_IMAGE_NAME:$VERSION,ghcr.io/$GHCR_IMAGE_NAME:latest
-          [ "$VERSION" != "master" ] && TAGS_INPUTS=ghcr.io/$GHCR_IMAGE_NAME:$VERSION-amd64,ghcr.io/$GHCR_IMAGE_NAME:$VERSION-arm64,ghcr.io/$GHCR_IMAGE_NAME:$VERSION-arm-v7
+          [ "$VERSION" != "master" ] && TAGS_INPUTS="ghcr.io/$GHCR_IMAGE_NAME:$VERSION-amd64,ghcr.io/$GHCR_IMAGE_NAME:$VERSION-arm64,ghcr.io/$GHCR_IMAGE_NAME:$VERSION-arm-v7,ghcr.io/$GHCR_IMAGE_NAME:$VERSION-arm-v6"
           echo TAGS_TAGS=$TAGS_TAGS
           echo TAGS_INPUTS=$TAGS_INPUTS
           echo "tags=$TAGS_TAGS" >> $GITHUB_OUTPUT
