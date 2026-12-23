@@ -179,14 +179,24 @@ RUN set -x && \
     apt-key adv --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys 1D043681 && \
     bash -c "echo 'deb https://apt.rb24.com/ bookworm main' > /etc/apt/sources.list.d/rb24.list" && \
     apt-get update && \
+    # rbfeeder is native on arm64 (no QEMU); armhf everywhere else
+    # (amd64 runs it through QEMU, armhf natively)
+    if [ "$(dpkg --print-architecture)" = "arm64" ]; then \
+        RB_ARCH=arm64; RB_ELF_MACHINE=AArch64; \
+    else \
+        RB_ARCH=armhf; RB_ELF_MACHINE=ARM; \
+    fi && \
     # download rbfeeder deb
     cd /tmp && \
-    apt-get download rbfeeder:armhf && \
+    apt-get download rbfeeder:${RB_ARCH} && \
     # extract rbfeeder deb
-    ar xv ./rbfeeder_*armhf.deb && \
+    ar xv ./rbfeeder_*_${RB_ARCH}.deb && \
     # bookworm has a merged /usr (/lib, /bin are symlinks): keep them, or
     # extracting the package replaces /lib and breaks every binary
     tar --keep-directory-symlink -xvf ./data.tar.xz -C / && \
+    # the extracted binaries must match the expected architecture
+    readelf -h /usr/bin/rbfeeder | grep -Eq "Machine:[[:space:]]+${RB_ELF_MACHINE}$" && \
+    readelf -h /usr/bin/dump1090-rb | grep -Eq "Machine:[[:space:]]+${RB_ELF_MACHINE}$" && \
     # mlat-client
     SRCTMP=/srctmp && \
     URL=https://github.com/mutability/mlat-client && \
@@ -201,7 +211,8 @@ RUN set -x && \
     popd && \
     rm -rf ${SRCTMP} ${SRCTMP}.tar.gz && \
     # mlat-client: simple test
-    /usr/local/share/radarbox-mlat-client/venv/bin/python3 -c 'import mlat.client'
+    /usr/local/share/radarbox-mlat-client/venv/bin/python3 -c 'import mlat.client' && \
+    cp /usr/bin/rbfeeder /usr/bin/rbfeeder_${RB_ARCH}
 
 FROM debian:bookworm-20260918 AS rbfeeder_fixcputemp
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
@@ -211,12 +222,17 @@ RUN set -x && \
     apt-get install -y --no-install-suggests --no-install-recommends \
         build-essential
 ARG TARGETARCH
-RUN if [ $TARGETARCH != "arm" ]; then \
+# The preload library must match rbfeeder's architecture: native build on arm64
+# (rbfeeder arm64) and arm (rbfeeder armhf), armhf cross build on amd64.
+RUN if [ "$TARGETARCH" = "amd64" ]; then \
         apt-get install -y crossbuild-essential-armhf && \
-        make CC=arm-linux-gnueabihf-gcc \
+        make CC=arm-linux-gnueabihf-gcc && \
+        ELF_MACHINE=ARM \
     ; else \
-        make \
-    ; fi
+        make && \
+        if [ "$TARGETARCH" = "arm64" ]; then ELF_MACHINE=AArch64; else ELF_MACHINE=ARM; fi \
+    ; fi && \
+    readelf -h librbfeeder_fixcputemp.so | grep -Eq "Machine:[[:space:]]+${ELF_MACHINE}$"
 
 # CONFD
 FROM debian:bookworm-20260918-slim AS confd
@@ -237,10 +253,10 @@ COPY --from=adsbexchange  /usr/local/share/adsbexchange /copy_root/usr/local/sha
 RUN mv /copy_root/piaware_builder/piaware_*_*.deb /copy_root/piaware.deb && \
     rm -rf /copy_root/piaware_builder
 COPY --from=confd /opt/confd/bin/confd /copy_root/opt/confd/bin/
-COPY --from=radarbox /usr/bin/rbfeeder /copy_root/usr/bin/rbfeeder_armhf
+COPY --from=radarbox /usr/bin/rbfeeder_* /copy_root/usr/bin/
 COPY --from=radarbox /usr/bin/dump1090-rb /copy_root/usr/bin/dump1090-rbs
 COPY --from=radarbox /usr/local/share/radarbox-mlat-client /copy_root/usr/local/share/radarbox-mlat-client
-COPY --from=rbfeeder_fixcputemp ./librbfeeder_fixcputemp.so /copy_root/usr/lib/arm-linux-gnueabihf/librbfeeder_fixcputemp.so
+COPY --from=rbfeeder_fixcputemp ./librbfeeder_fixcputemp.so /copy_root/usr/lib/rbfeeder/librbfeeder_fixcputemp.so
 ADD build /copy_root/build
 
 FROM debian:bookworm-20260918-slim AS serve
@@ -250,6 +266,7 @@ ENV RTL_SDR_VERSION=v2.0.3
 
 ENV FR24FEED_AMD64_VERSION=1.0.57-1
 ENV FR24FEED_ARMHF_VERSION=1.0.57-1
+ENV FR24FEED_ARM64_VERSION=1.0.57-1
 
 ENV PLANEFINDER_AMD64_VERSION=5.0.162
 ENV PLANEFINDER_ARM64_VERSION=5.1.440
@@ -329,7 +346,8 @@ RUN arch=$(dpkg --print-architecture) && \
     python3-distutils \
     netbase \
     && \
-    if [ "${arch}" != "armhf" ]; then \
+    if [ "${arch}" = "amd64" ]; then \
+        # amd64 runs the armhf rbfeeder through QEMU
         dpkg --add-architecture armhf && \
         apt-get update && \
         apt-get install -y \
@@ -343,6 +361,7 @@ RUN arch=$(dpkg --print-architecture) && \
             qemu-user-static && \
         ldconfig; \
     else \
+        # armhf and arm64 run native rbfeeder with native libs, no QEMU
         apt-get update && \
         apt-get install -y \
             libc6 \
@@ -354,9 +373,11 @@ RUN arch=$(dpkg --print-architecture) && \
             libbladerf2; \
     fi && \
     { find /usr/bin -regex '/usr/bin/qemu-.*-static' | grep -v qemu-arm-static | xargs rm -vf {} || true; } && \
-    # Simple checks qemu
-    if [ "${arch}" != "armhf" ]; then \
+    # Simple checks qemu: needed on amd64 only, must be absent elsewhere
+    if [ "${arch}" = "amd64" ]; then \
         qemu-arm-static --version; \
+    else \
+        ! command -v qemu-arm-static; \
     fi && \
     # RTL-SDR
     cd /tmp && \
@@ -371,6 +392,10 @@ RUN arch=$(dpkg --print-architecture) && \
     cmake ../ -DINSTALL_UDEV_RULES=ON -DDETACH_KERNEL_DRIVER=ON && \
     make && \
     make install && \
+    # make the freshly built librtlsdr win over the distro one on every arch
+    # (multiarch dirs sort before /usr/local/lib on arm, needed for RTL-SDR Blog V4)
+    echo /usr/local/lib > /etc/ld.so.conf.d/00-rtlsdr-local.conf && \
+    apt-get purge -y librtlsdr0 librtlsdr-dev && \
     ldconfig && \
     rm -rf /tmp/rtl-sdr && \
     # Install dependencies
@@ -389,6 +414,7 @@ RUN arch=$(dpkg --print-architecture) && \
     rm /usr/lib/fr24/public_html/config.js && \
     rm /usr/lib/fr24/public_html/layers.js && \
     /usr/lib/fr24/dump1090 --version && \
+    { ldd /usr/lib/fr24/dump1090 | grep -q '/usr/local/lib/librtlsdr.so.0' || { ldd /usr/lib/fr24/dump1090; exit 1; }; } && \
     # PIAWARE
     cd / && \
     dpkg -i piaware.deb && \
@@ -433,6 +459,13 @@ RUN arch=$(dpkg --print-architecture) && \
     # RADARBOX
     /usr/local/share/radarbox-mlat-client/venv/bin/mlat-client --help && \
     /usr/bin/rbfeeder --version && \
+    if [ "${arch}" != "amd64" ]; then \
+        rbfeeder_bin=/usr/bin/rbfeeder_armhf; \
+        if [ "${arch}" = "arm64" ]; then rbfeeder_bin=/usr/bin/rbfeeder_arm64; fi; \
+        rbdeps=$(ldd "$rbfeeder_bin") && \
+        ! grep -q 'not found' <<< "$rbdeps" && \
+        grep -q '/usr/local/lib/librtlsdr.so.0' <<< "$rbdeps" || { echo "$rbdeps"; exit 1; }; \
+    fi && \
     # CONFD
     /opt/confd/bin/confd --version && \
     # S6 OVERLAY

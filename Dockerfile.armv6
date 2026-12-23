@@ -1,0 +1,93 @@
+# syntax=docker/dockerfile:1
+
+FROM balenalib/raspberry-pi-debian:bookworm@sha256:1d0a42e74be2761724ae8cb1aadb4a0684d2573e692750ea20cbb84072d66543 AS build
+
+ENV DUMP1090_VERSION=v11.1
+ENV RTL_SDR_VERSION=v2.0.3
+ENV CFLAGS="-O3 -g -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard"
+ENV CXXFLAGS="-O3 -g -mcpu=arm1176jzf-s -mfpu=vfp -mfloat-abi=hard"
+
+ARG TARGETARCH
+ARG TARGETVARIANT
+RUN test "${TARGETARCH}" = "arm" && test "${TARGETVARIANT}" = "v6" && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends \
+        binutils \
+        build-essential \
+        ca-certificates \
+        cmake \
+        git \
+        libncurses5-dev \
+        libusb-1.0-0-dev \
+        pkg-config && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /tmp
+RUN git clone -b ${RTL_SDR_VERSION} --depth 1 https://github.com/osmocom/rtl-sdr.git && \
+    cmake -S rtl-sdr -B rtl-sdr/build \
+        -DINSTALL_UDEV_RULES=OFF \
+        -DDETACH_KERNEL_DRIVER=ON && \
+    cmake --build rtl-sdr/build --parallel "$(nproc)" && \
+    cmake --install rtl-sdr/build && \
+    ldconfig && \
+    git clone -b ${DUMP1090_VERSION} --depth 1 https://github.com/flightaware/dump1090.git && \
+    # dump1090's ARM starch mix contains an ARMv7/NEON flavor; use generic DSP on ARMv6.
+    make -C dump1090 -j "$(nproc)" \
+        ARCH=generic \
+        CPUFEATURES=no \
+        RTLSDR=yes \
+        RTLSDR_PREFIX=/usr/local \
+        BLADERF=no \
+        HACKRF=no \
+        LIMESDR=no \
+        SOAPYSDR=no && \
+    readelf -A dump1090/dump1090 | grep -Eq 'Tag_CPU_arch: v6(K)?' && \
+    readelf -A dump1090/dump1090 | grep -q 'Tag_ABI_VFP_args: VFP registers' && \
+    readelf -A /usr/local/lib/librtlsdr.so.2.0.3 | grep -Eq 'Tag_CPU_arch: v6(K)?' && \
+    readelf -A /usr/local/lib/librtlsdr.so.2.0.3 | grep -q 'Tag_ABI_VFP_args: VFP registers'
+
+FROM balenalib/raspberry-pi-debian:bookworm@sha256:1d0a42e74be2761724ae8cb1aadb4a0684d2573e692750ea20cbb84072d66543
+
+ENV S6_OVERLAY_VERSION=3.2.0.2
+ENV SERVICE_ENABLE_DUMP1090=true
+ENV SERVICE_ENABLE_IMPORT_OVER_NETCAT=false
+ENV SERVICE_ENABLE_BIAST=false
+ENV RTL_TCP_OVER_NETCAT=false
+ENV DUMP1090_WRITE_JSON=false
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        bash \
+        ca-certificates \
+        libncurses6 \
+        libusb-1.0-0 \
+        mawk \
+        netcat-openbsd \
+        wget \
+        xz-utils && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /usr/local/lib/librtlsdr.so.2.0.3 /usr/local/lib/librtlsdr.so.2.0.3
+COPY --from=build /usr/local/bin/rtl_biast /usr/local/bin/rtl_biast
+COPY --from=build /tmp/dump1090/dump1090 /usr/lib/fr24/dump1090
+COPY build/s6-overlay.sh /build/s6-overlay.sh
+COPY root/etc/s6-overlay/s6-rc.d/dump1090 /etc/s6-overlay/s6-rc.d/dump1090
+COPY root/etc/s6-overlay/s6-rc.d/netcat /etc/s6-overlay/s6-rc.d/netcat
+COPY root/etc/s6-overlay/s6-rc.d/biast /etc/s6-overlay/s6-rc.d/biast
+COPY root/etc/s6-overlay/s6-rc.d/user/contents.d/dump1090 /etc/s6-overlay/s6-rc.d/user/contents.d/dump1090
+COPY root/etc/s6-overlay/s6-rc.d/user/contents.d/netcat /etc/s6-overlay/s6-rc.d/user/contents.d/netcat
+COPY root/etc/s6-overlay/s6-rc.d/user/contents.d/biast /etc/s6-overlay/s6-rc.d/user/contents.d/biast
+
+RUN ln -s librtlsdr.so.2.0.3 /usr/local/lib/librtlsdr.so.0 && \
+    echo /usr/local/lib > /etc/ld.so.conf.d/00-rtlsdr-local.conf && \
+    ldconfig && \
+    /usr/lib/fr24/dump1090 --version && \
+    ! ldd /usr/lib/fr24/dump1090 | grep -q 'not found' && \
+    ldd /usr/lib/fr24/dump1090 | grep -q '/usr/local/lib/librtlsdr.so.0' && \
+    /build/s6-overlay.sh && \
+    test -x /init && \
+    rm -rf /build
+
+EXPOSE 30002 30003 30004 30005 30104
+
+ENTRYPOINT ["/init"]

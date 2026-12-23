@@ -20,6 +20,10 @@ jobs:
           - arch: linux/arm64
             archname: arm64
             os: ubuntu-22.04-arm
+          - arch: linux/arm/v6
+            archname: arm-v6
+            os: ubuntu-22.04-arm
+            dockerfile: ./Dockerfile.armv6
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -40,7 +44,7 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: ./Dockerfile
+          file: ${{ matrix.dockerfile || './Dockerfile' }}
           platforms: ${{ matrix.arch }}
           push: false
           cache-from: type=local,src=/tmp/.buildx-cache

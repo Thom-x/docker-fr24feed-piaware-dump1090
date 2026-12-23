@@ -3,11 +3,16 @@ name: Pull Request publish
 on:
   issue_comment:
     types: [created]
+  # Use the workflow version from the PR so new architectures can be published
+  # before the workflow changes are merged to the default branch.
+  pull_request:
+    types: [labeled]
 
 env:
   # TODO: Change variable to your image's name.
   DOCKERHUB_IMAGE_NAME: thomx/fr24feed-piaware
   GHCR_IMAGE_NAME: thom-x/docker-fr24feed-piaware-dump1090
+  PR_NUMBER: ${{ github.event.issue.number || github.event.number }}
 
 jobs:
   # Run tests.
@@ -18,18 +23,24 @@ jobs:
       is_deploy: ${{ steps.check.outputs.triggered }}
     # Ensure test job passes before pushing image.
     runs-on: ubuntu-latest
-    if: github.event.issue.pull_request
+    if: >-
+      (github.event_name == 'issue_comment' && github.event.issue.pull_request) ||
+      (github.event_name == 'pull_request' && github.event.label.name == 'deploy')
     steps:
-      - name: If deploy comment
+      - name: If deploy comment or label
         env:
           COMMENT: ${{ github.event.comment.body }}
+          EVENT_NAME: ${{ github.event_name }}
         id: check
         run: |
-          if [[ "${COMMENT}" == "@deploy" ]]; then
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            echo "Proceeding via deploy label..."
+            echo "triggered=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${COMMENT}" == "@deploy" ]]; then
             echo "Proceeding..."
-            echo "triggered=true" >> $GITHUB_OUTPUT
+            echo "triggered=true" >> "$GITHUB_OUTPUT"
           else
-            echo "triggered=false" >> $GITHUB_OUTPUT
+            echo "triggered=false" >> "$GITHUB_OUTPUT"
             curl -f -s -L \
               -X POST \
               -H "Accept: application/vnd.github+json" \
@@ -59,11 +70,15 @@ jobs:
           - arch: linux/arm64
             archname: arm64
             os: ubuntu-22.04-arm
+          - arch: linux/arm/v6
+            archname: arm-v6
+            os: ubuntu-22.04-arm
+            dockerfile: ./Dockerfile.armv6
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: 'refs/pull/${{ github.event.issue.number }}/merge'
+          ref: "${{ github.event.pull_request.head.sha || format('refs/pull/{0}/merge', env.PR_NUMBER) }}"
       - name: Get commit
         id: get_commit
         run: |
@@ -96,9 +111,9 @@ jobs:
         id: tags
         run: |
           if [[ "${{ matrix.archname }}" == "amd64" ]]; then
-            TAGS=$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }},$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-${{ matrix.archname }},ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }},ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-${{ matrix.archname }}
+            TAGS=$DOCKERHUB_IMAGE_NAME:PR-${{ env.PR_NUMBER }},$DOCKERHUB_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-${{ matrix.archname }},ghcr.io/$GHCR_IMAGE_NAME:PR-${{ env.PR_NUMBER }},ghcr.io/$GHCR_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-${{ matrix.archname }}
           else
-            TAGS=$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-${{ matrix.archname }},ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-${{ matrix.archname }}
+            TAGS=$DOCKERHUB_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-${{ matrix.archname }},ghcr.io/$GHCR_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-${{ matrix.archname }}
           fi
           echo TAGS=$TAGS
           echo "tags=$TAGS" >> $GITHUB_OUTPUT
@@ -108,7 +123,7 @@ jobs:
         with:
           context: .
           provenance: false
-          file: ./Dockerfile
+          file: ${{ matrix.dockerfile || './Dockerfile' }}
           platforms: ${{ matrix.arch }}
           push: true
           tags: ${{ steps.tags.outputs.tags }}
@@ -149,6 +164,11 @@ jobs:
         with:
           name: ${{ needs.push.outputs.sha_short }}-arm-v7
           path: ${{ runner.temp }}
+      - name: Download artifact arm-v6
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.push.outputs.sha_short }}-arm-v6
+          path: ${{ runner.temp }}
       - name: Download artifact arm64
         uses: actions/download-artifact@v8
         with:
@@ -158,12 +178,13 @@ jobs:
         run: |
           docker load --input ${{ runner.temp }}/${{ needs.push.outputs.sha_short }}-amd64.tar
           docker load --input ${{ runner.temp }}/${{ needs.push.outputs.sha_short }}-arm-v7.tar
+          docker load --input ${{ runner.temp }}/${{ needs.push.outputs.sha_short }}-arm-v6.tar
           docker load --input ${{ runner.temp }}/${{ needs.push.outputs.sha_short }}-arm64.tar
       - name: Images setup docker.io
         id: image-setup-dockerhub
         run: |
-          tags=$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}
-          inputs=$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm64,$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm-v7,$DOCKERHUB_IMAGE_NAME:PR-${{ github.event.issue.number }}-amd64
+          tags=$DOCKERHUB_IMAGE_NAME:PR-${{ env.PR_NUMBER }}
+          inputs="$DOCKERHUB_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-arm64,$DOCKERHUB_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-arm-v7,$DOCKERHUB_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-arm-v6,$DOCKERHUB_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-amd64"
           echo "tags=$tags" >> $GITHUB_OUTPUT
           echo "inputs=$inputs" >> $GITHUB_OUTPUT
       - name: Create and push manifest images docker.io
@@ -175,8 +196,8 @@ jobs:
       - name: Images setup ghcr.io
         id: image-setup-ghcr
         run: |
-          tags=ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}
-          inputs=ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm64,ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-arm-v7,ghcr.io/$GHCR_IMAGE_NAME:PR-${{ github.event.issue.number }}-amd64
+          tags=ghcr.io/$GHCR_IMAGE_NAME:PR-${{ env.PR_NUMBER }}
+          inputs="ghcr.io/$GHCR_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-arm64,ghcr.io/$GHCR_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-arm-v7,ghcr.io/$GHCR_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-arm-v6,ghcr.io/$GHCR_IMAGE_NAME:PR-${{ env.PR_NUMBER }}-amd64"
           echo "tags=$tags" >> $GITHUB_OUTPUT
           echo "inputs=$inputs" >> $GITHUB_OUTPUT
       - name: Create and push manifest images ghcr.io
@@ -185,3 +206,18 @@ jobs:
           tags: ${{ steps.image-setup-ghcr.outputs.tags }}
           inputs: ${{ steps.image-setup-ghcr.outputs.inputs }}
           push: true
+
+  cleanup:
+    name: Remove deploy label
+    if: ${{ always() && github.event_name == 'pull_request' && github.event.label.name == 'deploy' }}
+    needs: pushmanifest
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Remove deploy label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ env.PR_NUMBER }}
+        run: gh pr edit "${PR_NUMBER}" --repo "${GH_REPO}" --remove-label deploy
