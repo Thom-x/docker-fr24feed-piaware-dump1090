@@ -1,0 +1,22 @@
+#!/command/with-contenv bash
+
+if [ "$SERVICE_ENABLE_AIRPLANESLIVE" != "false" ]; then
+    UUID_REGEX='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+
+    if [[ "${AIRPLANESLIVE_UUID}" =~ ${UUID_REGEX} ]]; then
+        set -eo pipefail
+
+        mkdir -p /usr/local/share/airplaneslive
+        echo "${AIRPLANESLIVE_UUID}" >/usr/local/share/airplaneslive/airplaneslive-uuid
+        mkdir -p /run/airplaneslive-feed
+
+        # delay other airplaneslive services a little bit to produce less error messages on startup
+        sleep 1.5
+    else
+        for i in {1..5}; do
+            echo "FATAL: AIRPLANESLIVE_UUID not set or invalid!" | mawk -W interactive '{printf "%c[35m[airplaneslive-conf]%c[31m %s\n", 27, 27, $0}'
+        done
+        kill 1
+        exit 1
+    fi
+fi

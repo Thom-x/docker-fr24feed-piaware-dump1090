@@ -1,0 +1,51 @@
+#!/command/with-contenv bash
+
+if [ "$SERVICE_ENABLE_AIRPLANESLIVE" != "false" ]; then
+
+    default_value() {
+        key=${1//\-/_DASH_}
+        key=AIRPLANESLIVE_${key^^}
+        eval "value=\${$key:-\$2}"
+        printf -v $key -- "$value"
+        export $key
+    }
+
+    default_value "mlat" "true"
+
+    if [ "$AIRPLANESLIVE_MLAT" == "no" ] || [ "$AIRPLANESLIVE_MLAT" == "false" ]; then
+        tail -f /dev/null
+        exit 0
+    fi
+
+    set -eo pipefail
+
+    MLAT_ALTITUDE_MSL_METERS="$(echo "${MLAT_ALTITUDE_MSL_METERS}" | tr --delete ' m')"
+
+    if [ -z "$MLAT_EXACT_LAT" ] || [ -z "$MLAT_EXACT_LON" ] || [ -z "$MLAT_ALTITUDE_MSL_METERS" ] || [ -z "$AIRPLANESLIVE_STATION_NAME" ]; then
+        for i in {1..5}; do
+            echo "FATAL: MLAT_EXACT_LAT or MLAT_EXACT_LON or MLAT_ALTITUDE_MSL_METERS or AIRPLANESLIVE_STATION_NAME not set!" | mawk -W interactive '{printf "%c[35m[airplaneslive-conf]%c[31m %s\n", 27, 27, $0}'
+        done
+        kill 1
+        exit 1
+    fi
+    # pushes MLAT results into dump1090 via port 30104
+    # listens on 31033 to provide MLAT results as SBS / basestation
+    # listens on 30219 to provide MLAT results as beast
+    # pushes MLAT results into airplaneslive-feed
+    /usr/local/share/adsbexchange/venv/bin/mlat-client \
+        --input-type dump1090 --no-udp \
+        --input-connect 127.0.0.1:30005 \
+        --server feed.airplanes.live:31090 \
+        --lat "${MLAT_EXACT_LAT}" --lon "${MLAT_EXACT_LON}" \
+        --alt "${MLAT_ALTITUDE_MSL_METERS}" \
+        --user "${AIRPLANESLIVE_STATION_NAME}" \
+        --uuid-file /usr/local/share/airplaneslive/airplaneslive-uuid \
+        --results beast,connect,127.0.0.1:30104 \
+        --results basestation,listen,31033 \
+        --results beast,listen,30219 \
+        --results beast,connect,127.0.0.1:30218 \
+        2>&1 | mawk -W interactive '{printf "%c[35m[airplaneslive-mlat]%c[0m %s\n", 27, 27, $0}'
+    # awk -W interactive ...  (prefix log messages with color and "[airplaneslive-mlat]")
+else
+    tail -f /dev/null
+fi

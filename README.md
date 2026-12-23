@@ -92,6 +92,9 @@ docker run -d -p 8080:8080 -p 8754:8754 \
 	-e 'SERVICE_ENABLE_ADSBFI=true' \
 	-e 'ADSBFI_UUID=MY_UUID' \
 	-e 'ADSBFI_STATION_NAME=MY_STATION_NAME' \
+	-e 'SERVICE_ENABLE_AIRPLANESLIVE=true' \
+	-e 'AIRPLANESLIVE_UUID=MY_UUID' \
+	-e 'AIRPLANESLIVE_STATION_NAME=MY_STATION_NAME' \
 	-e 'SERVICE_ENABLE_RADARBOX=true' \
 	-e 'RADARBOX_SHARING_KEY=MY_RADARBOX_SHARING_KEY' \
 	-e 'SERVICE_ENABLE_ADSBHUB=true' \
@@ -128,6 +131,7 @@ To disable starting a service you can add an environement variable :
 | `SERVICE_ENABLE_PLANEFINDER`        | `false` | Disable plane finder feed  | `false`       |
 | `SERVICE_ENABLE_OPENSKY`            | `false` | Disable opensky feeder     | `false`       |
 | `SERVICE_ENABLE_ADSBFI`             | `false` | Disable adsb.fi feeder     | `false`       |
+| `SERVICE_ENABLE_AIRPLANESLIVE`      | `false` | Disable Airplanes.live feed | `false`       |
 | `SERVICE_ENABLE_RADARBOX`           | `false` | Disable radarbox feeder    | `false`       |
 | `SERVICE_ENABLE_ADSBHUB`            | `false` | Disable adsbhub feeder     | `false`       |
 | `SERVICE_ENABLE_PLANETRACK`         | `false` | Disable PlaneTrack feeder  | `false`       |
@@ -250,6 +254,30 @@ You can check that your MLAT is working correctly by searching for your station 
 The ADS-B Exchange Anywhere map will be available at: <https://www.adsbfi.com/api/feeders/?feed=MY_UUID>
 
 Ex : `-e 'SERVICE_ENABLE_ADSBFI=true' -e 'ADSBFI_UUID=8398f51e-a61d-11ec-b909-0242ac120002' -e 'ADSBFI_STATION_NAME=MyStation'`
+
+## Airplanes.live
+
+Airplanes.live is a community-run ADS-B aggregator. The feed sends Beast data to `feed.airplanes.live:30004` using `beast_reduce_plus_out`, and MLAT to `feed.airplanes.live:31090`.
+
+Add the environment variable `AIRPLANESLIVE_UUID` with a UUID generated with `cat /proc/sys/kernel/random/uuid` or `uuidgen` if you don't have `/proc`.
+In case of multiple receivers, please use a different UUID for each receiver.
+
+Add the environment variable `SERVICE_ENABLE_AIRPLANESLIVE` and set it to `true`.
+
+| Environment Variable          | Description                    | Default value |
+| ----------------------------- | ------------------------------ | ------------- |
+| `AIRPLANESLIVE_UUID`          | Uuid (required)                | empty         |
+| `AIRPLANESLIVE_STATION_NAME`  | Station name (required for MLAT) | empty         |
+| `AIRPLANESLIVE_MLAT`          | Enable/disable MLAT            | `true`        |
+
+Configure the MLAT coordinates so that Airplanes.live MLAT can work. (see its own section below)
+If you don't want to supply your exact coordinates, please set the `AIRPLANESLIVE_MLAT` environment variable to `false`. (you won't get MLAT results and won't contribute to MLAT)
+
+Add the environment variable `AIRPLANESLIVE_STATION_NAME`, it will be used for the MLAT map / sync status.
+
+Check that the station is feeding and claim it at <https://airplanes.live/my-receiver/>. The UUID is stored in `/usr/local/share/airplaneslive/airplaneslive-uuid`.
+
+Ex : `-e 'SERVICE_ENABLE_AIRPLANESLIVE=true' -e 'AIRPLANESLIVE_UUID=8398f51e-a61d-11ec-b909-0242ac120002' -e 'AIRPLANESLIVE_STATION_NAME=MyStation'`
 
 ## PlaneTrack
 
