@@ -92,7 +92,8 @@ RUN set -x && \
     wget \
     make \
     gcc \
-    ncurses-dev \
+    pkg-config \
+    libncurses-dev \
     ncurses-bin \
     zlib1g-dev \
     zlib1g \
@@ -109,7 +110,7 @@ RUN set -x && \
     SRCTMP=/srctmp && \
     # readsb as a feed client
     URL=https://github.com/adsbxchange/readsb && \
-    COMMIT_READSB=f535e517996ad04ce8126a58757a9b91a82fe542 && \
+    COMMIT_READSB=d2865482e56d011a64ee3494caed0c3485f50f8a && \
     mkdir -p $SRCTMP && wget -O ${SRCTMP}.tar.gz ${URL}/archive/${COMMIT_READSB}.tar.gz && tar xf ${SRCTMP}.tar.gz -C ${SRCTMP} --strip-components=1 && \
     pushd ${SRCTMP} && \
     echo "$COMMIT_READSB" > READSB_VERSION && \
