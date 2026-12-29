@@ -137,6 +137,7 @@ To disable starting a service you can add an environement variable :
 | `SERVICE_ENABLE_PLANETRACK`         | `false` | Disable PlaneTrack feeder  | `false`       |
 | `SERVICE_ENABLE_THEAIRTRAFFIC`      | `false` | Disable TheAirTraffic feed | `false`       |
 | `SERVICE_ENABLE_ULSTERRADAR`        | `false` | Disable Ulster Radar feed  | `false`       |
+| `SERVICE_ENABLE_KOLUJE`             | `false` | Disable Kołuje feed        | `false`       |
 | `SERVICE_ENABLE_BIAST`              | `false` | Disable biast-t option     | `false`       |
 
 
@@ -349,6 +350,24 @@ Ulster Radar MLAT uses the same `MLAT_EXACT_LAT`, `MLAT_EXACT_LON` and `MLAT_ALT
 Check that the station is feeding at <https://ulsterradar.com/receivers>. Link it to a free Ulster Radar account with its UUID to get Ulster Radar All Access free while it feeds. Exact receiver positions are never shown publicly.
 
 Ex : `-e 'SERVICE_ENABLE_ULSTERRADAR=true' -e 'ULSTERRADAR_UUID=8398f51e-a61d-11ec-b909-0242ac120002' -e 'ULSTERRADAR_STATION_NAME=MyStation'`
+
+## Kołuje
+
+Kołuje shows live traffic on 3D miniatures of airports. It is a commercial service, free for feeders, and receivers near an airport help the most. No account is needed to start feeding: the feed sends Beast data to `feed.koluje.pl:30004`. MLAT is not offered.
+
+Add the environment variable `SERVICE_ENABLE_KOLUJE` and set it to `true`.
+
+Optionally add the environment variable `KOLUJE_UUID` with a UUID generated with `cat /proc/sys/kernel/random/uuid` or `uuidgen` if you don't have `/proc`.
+If `KOLUJE_UUID` is empty, a UUID is generated on the first start and printed in the log. Set `KOLUJE_UUID` to that value to keep the same station when the container is re-created (or mount a volume at `/usr/local/share/koluje`).
+In case of multiple receivers, please use a different UUID for each receiver.
+
+| Environment Variable          | Description               | Default value |
+| ----------------------------- | ------------------------- | ------------- |
+| `KOLUJE_UUID`                 | Uuid (generated if empty) | empty         |
+
+Check that the station is feeding at <https://adsb.koluje.pl/status>. Receiver positions are never shown publicly.
+
+Ex : `-e 'SERVICE_ENABLE_KOLUJE=true' -e 'KOLUJE_UUID=8398f51e-a61d-11ec-b909-0242ac120002'`
 
 ## Exact coordinates for MLAT
 

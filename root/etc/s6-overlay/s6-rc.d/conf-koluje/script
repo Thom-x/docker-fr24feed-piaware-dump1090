@@ -1,0 +1,45 @@
+#!/command/with-contenv bash
+
+if [ "$SERVICE_ENABLE_KOLUJE" != "false" ]; then
+    set -eo pipefail
+
+    KOLUJE_DIR=/usr/local/share/koluje
+    KOLUJE_UUID_FILE="${KOLUJE_DIR}/koluje-uuid"
+    UUID_REGEX='^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+
+    mkdir -p "${KOLUJE_DIR}"
+
+    KOLUJE_UUID="$(echo "${KOLUJE_UUID}" | tr -d '[:space:]')"
+
+    if [ -n "${KOLUJE_UUID}" ]; then
+        if ! [[ "${KOLUJE_UUID}" =~ ${UUID_REGEX} ]]; then
+            for _ in {1..5}; do
+                echo "FATAL: KOLUJE_UUID invalid! It must be a 36 character UUID, or empty to generate one." | mawk -W interactive '{printf "%c[35m[koluje-conf]%c[31m %s\n", 27, 27, $0}'
+            done
+            kill 1
+            exit 1
+        fi
+        echo "${KOLUJE_UUID}" >"${KOLUJE_UUID_FILE}"
+    else
+        # no UUID given: reuse the one generated on an earlier start of this container, or generate one
+        KOLUJE_UUID="$(head -n 1 "${KOLUJE_UUID_FILE}" 2>/dev/null || true)"
+        if [[ "${KOLUJE_UUID}" =~ ${UUID_REGEX} ]]; then
+            UUID_SOURCE="reusing UUID from ${KOLUJE_UUID_FILE}"
+        else
+            KOLUJE_UUID="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || python3 -c 'import uuid; print(uuid.uuid4())')"
+            echo "${KOLUJE_UUID}" >"${KOLUJE_UUID_FILE}"
+            UUID_SOURCE="generated a new UUID"
+        fi
+        {
+            echo "WARNING: KOLUJE_UUID not set, ${UUID_SOURCE}: ${KOLUJE_UUID}"
+            echo "Pass it as environment var KOLUJE_UUID=${KOLUJE_UUID} to keep this station when the container is re-created!"
+        } | mawk -W interactive '{printf "%c[35m[koluje-conf]%c[0m %s\n", 27, 27, $0}'
+    fi
+
+    echo "Check this station with its UUID: https://adsb.koluje.pl/status" | mawk -W interactive '{printf "%c[35m[koluje-conf]%c[0m %s\n", 27, 27, $0}'
+
+    mkdir -p /run/koluje-feed
+
+    # delay other koluje services a little bit to produce less error messages on startup
+    sleep 1.5
+fi
