@@ -92,7 +92,8 @@ RUN set -x && \
     wget \
     make \
     gcc \
-    ncurses-dev \
+    pkg-config \
+    libncurses-dev \
     ncurses-bin \
     zlib1g-dev \
     zlib1g \
